@@ -1,0 +1,90 @@
+@import "tailwindcss";
+
+@keyframes eloCardIn {
+  0% {
+    opacity: 0;
+    transform: translateY(14px) scale(0.92);
+  }
+  70% {
+    opacity: 1;
+    transform: translateY(-2px) scale(1.02);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes eloShineSweep {
+  0% {
+    transform: translateX(-140%) skewX(-20deg);
+  }
+  100% {
+    transform: translateX(240%) skewX(-20deg);
+  }
+}
+
+@keyframes radiantGlow {
+  0%,
+  100% {
+    box-shadow: 0 0 12px rgba(253, 224, 71, 0.16), inset 0 0 12px rgba(253, 224, 71, 0.08);
+  }
+  50% {
+    box-shadow: 0 0 24px rgba(253, 224, 71, 0.34), inset 0 0 18px rgba(253, 224, 71, 0.16);
+  }
+}
+
+.elo-card-enter {
+  animation: eloCardIn 420ms cubic-bezier(0.22, 1, 0.36, 1) var(--enter-delay, 0ms) both;
+}
+
+.elo-card-enter.elo-radiant-pulse {
+  animation:
+    eloCardIn 420ms cubic-bezier(0.22, 1, 0.36, 1) var(--enter-delay, 0ms) both,
+    radiantGlow 2.8s ease-in-out 550ms infinite;
+}
+
+.elo-card-interactive {
+  position: relative;
+  overflow: hidden;
+  transition:
+    transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 240ms ease,
+    border-color 240ms ease;
+}
+
+.elo-card-interactive:hover {
+  transform: translateY(-4px) scale(1.03);
+  box-shadow: 0 10px 26px -10px var(--tier-glow, rgba(168, 85, 247, 0.45));
+}
+
+.elo-card-interactive::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 55%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.12),
+    transparent
+  );
+  transform: translateX(-140%) skewX(-20deg);
+  pointer-events: none;
+}
+
+.elo-card-interactive:hover::after {
+  animation: eloShineSweep 650ms ease-out;
+}
+
+.elo-radiant-pulse {
+  animation: radiantGlow 2.8s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .elo-card-enter,
+  .elo-radiant-pulse,
+  .elo-card-interactive:hover::after {
+    animation: none;
+  }
+}
