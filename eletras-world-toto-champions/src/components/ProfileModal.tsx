@@ -72,7 +72,7 @@ export function ProfileModal({ open, onClose, onUpdated }: ProfileModalProps) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900 p-6 shadow-2xl">
+      <div className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-slate-800 bg-slate-900 p-6 shadow-2xl">
         <div className="mb-5 flex items-center justify-between">
           <h2 className="text-xl font-bold text-white">Meu Perfil</h2>
           <button
@@ -114,14 +114,16 @@ export function ProfileModal({ open, onClose, onUpdated }: ProfileModalProps) {
             <input
               ref={fileInputRef}
               type="file"
-              accept="image/png,image/jpeg,image/webp"
+              accept="image/png,image/jpeg,image/webp,image/gif"
               onChange={handleFileChange}
               className="hidden"
             />
           </div>
           <div className="text-center">
             <p className="text-sm font-medium text-slate-300">{user?.email}</p>
-            <p className="text-xs text-slate-500">PNG, JPG ou WebP (máx. 2 MB)</p>
+            <p className="text-xs text-slate-500">
+              PNG, JPG, WebP ou GIF animado (máx. 11 MB)
+            </p>
           </div>
         </div>
 

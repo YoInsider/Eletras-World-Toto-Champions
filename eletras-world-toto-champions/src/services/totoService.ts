@@ -8,8 +8,13 @@ import type {
   WeeklyRankingRow,
 } from '../types/database'
 
-const MAX_AVATAR_BYTES = 2 * 1024 * 1024 // 2MB
-const ALLOWED_AVATAR_TYPES = ['image/png', 'image/jpeg', 'image/webp']
+const MAX_AVATAR_BYTES = 11 * 1024 * 1024 // 11MB
+const ALLOWED_AVATAR_TYPES = [
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+  'image/gif',
+]
 
 export async function fetchWeeklyRanking(): Promise<WeeklyRankingRow[]> {
   const { data, error } = await supabase
@@ -132,6 +137,19 @@ export async function deleteWeeklyChampion(weekKey: string): Promise<void> {
   if (error) throw new Error(error.message)
 }
 
+export async function deletePlayerAccount(playerId: string): Promise<void> {
+  const { data: files } = await supabase.storage.from('avatars').list(playerId)
+  if (files && files.length > 0) {
+    const paths = files.map((file) => `${playerId}/${file.name}`)
+    await supabase.storage.from('avatars').remove(paths)
+  }
+
+  const { error } = await supabase.rpc('admin_delete_player', {
+    target_player_id: playerId,
+  })
+  if (error) throw new Error(error.message)
+}
+
 export async function updateProfileData(
   userId: string,
   updates: {
@@ -153,10 +171,10 @@ export async function uploadUserAvatar(
   file: File,
 ): Promise<string> {
   if (!ALLOWED_AVATAR_TYPES.includes(file.type)) {
-    throw new Error('Formato inválido. Use PNG, JPG ou WebP.')
+    throw new Error('Formato inválido. Use PNG, JPG, WebP ou GIF.')
   }
   if (file.size > MAX_AVATAR_BYTES) {
-    throw new Error('A imagem deve ter no máximo 2 MB.')
+    throw new Error('A imagem deve ter no máximo 11 MB.')
   }
 
   const ext = file.name.split('.').pop()?.toLowerCase() || 'webp'

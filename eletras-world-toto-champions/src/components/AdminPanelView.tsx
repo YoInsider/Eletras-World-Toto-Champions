@@ -1,16 +1,20 @@
 import { useRef, useState, type ChangeEvent } from 'react'
 import {
+  AlertTriangle,
   Camera,
   Check,
   Loader2,
   Pencil,
   Shield,
-  UserCheck,
-  UserX,
+  Trash2,
   Users,
   X,
 } from 'lucide-react'
-import { updateProfileData, uploadUserAvatar } from '../services/totoService'
+import {
+  deletePlayerAccount,
+  updateProfileData,
+  uploadUserAvatar,
+} from '../services/totoService'
 import type { Profile } from '../types/database'
 import { Avatar } from './Avatar'
 
@@ -29,6 +33,9 @@ export function AdminPanelView({
   const [editFullName, setEditFullName] = useState('')
   const [editNickname, setEditNickname] = useState('')
   const [busyId, setBusyId] = useState<string | null>(null)
+  const [confirmDeletePlayer, setConfirmDeletePlayer] =
+    useState<Profile | null>(null)
+  const [deleting, setDeleting] = useState(false)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const [avatarTargetId, setAvatarTargetId] = useState<string | null>(null)
 
@@ -68,23 +75,22 @@ export function AdminPanelView({
     }
   }
 
-  const toggleActive = async (player: Profile) => {
-    setBusyId(player.id)
+  const handleConfirmDelete = async () => {
+    if (!confirmDeletePlayer) return
+    setDeleting(true)
     try {
-      await updateProfileData(player.id, { active: !player.active })
+      const removedName = confirmDeletePlayer.nickname
+      await deletePlayerAccount(confirmDeletePlayer.id)
+      setConfirmDeletePlayer(null)
       await onRefresh()
-      onNotify(
-        player.active
-          ? `${player.nickname} foi desativado dos rankings.`
-          : `${player.nickname} foi reativado nos rankings.`,
-      )
+      onNotify(`Cadastro de ${removedName} removido permanentemente.`)
     } catch (err) {
       onNotify(
-        err instanceof Error ? err.message : 'Erro ao alterar status.',
+        err instanceof Error ? err.message : 'Erro ao remover jogador.',
         'error',
       )
     } finally {
-      setBusyId(null)
+      setDeleting(false)
     }
   }
 
@@ -125,14 +131,14 @@ export function AdminPanelView({
           Gerenciar Jogadores
         </h2>
         <p className="text-sm text-slate-400">
-          Edite nome, apelido, foto de avatar ou ative/desative jogadores. Novos jogadores se cadastram direto pela tela inicial.
+          Edite nome, apelido, foto de avatar ou remova o cadastro de um jogador. Novos jogadores se cadastram direto pela tela inicial.
         </p>
       </div>
 
       <input
         ref={fileInputRef}
         type="file"
-        accept="image/png,image/jpeg,image/webp"
+        accept="image/png,image/jpeg,image/webp,image/gif"
         onChange={handleAvatarSelected}
         className="hidden"
       />
@@ -159,10 +165,7 @@ export function AdminPanelView({
               const isBusy = busyId === player.id
 
               return (
-                <div
-                  key={player.id}
-                  className={`p-4 ${!player.active ? 'opacity-60' : ''}`}
-                >
+                <div key={player.id} className="p-4">
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div className="flex min-w-0 items-center gap-3">
                       <div className="relative">
@@ -183,34 +186,27 @@ export function AdminPanelView({
                       </div>
 
                       {isEditing ? (
-                        <div className="flex flex-1 flex-col gap-2 sm:flex-row">
+                        <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row">
                           <input
                             type="text"
                             value={editFullName}
                             onChange={(e) => setEditFullName(e.target.value)}
                             placeholder="Nome completo"
-                            className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                            className="w-full min-w-0 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-sm text-white focus:border-emerald-500 focus:outline-none"
                           />
                           <input
                             type="text"
                             value={editNickname}
                             onChange={(e) => setEditNickname(e.target.value)}
                             placeholder="Apelido (opcional)"
-                            className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-sm text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none"
+                            className="w-full min-w-0 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-sm text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none"
                           />
                         </div>
                       ) : (
                         <div className="min-w-0">
-                          <div className="flex items-center gap-2">
-                            <p className="truncate text-sm font-bold text-white">
-                              {player.nickname}
-                            </p>
-                            {!player.active && (
-                              <span className="rounded-full bg-slate-800 px-2 py-0.5 text-[10px] font-bold uppercase text-slate-400">
-                                Inativo
-                              </span>
-                            )}
-                          </div>
+                          <p className="truncate text-sm font-bold text-white">
+                            {player.nickname}
+                          </p>
                           <p className="truncate text-xs text-slate-400">
                             {player.full_name}
                           </p>
@@ -256,26 +252,11 @@ export function AdminPanelView({
                           <button
                             type="button"
                             disabled={isBusy}
-                            onClick={() => toggleActive(player)}
-                            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
-                              player.active
-                                ? 'border-rose-500/30 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20'
-                                : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20'
-                            }`}
+                            onClick={() => setConfirmDeletePlayer(player)}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-rose-500/35 bg-rose-500/10 px-3 py-1.5 text-xs font-semibold text-rose-300 hover:bg-rose-500/20 transition"
                           >
-                            {isBusy ? (
-                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                            ) : player.active ? (
-                              <>
-                                <UserX className="h-3.5 w-3.5" />
-                                Desativar
-                              </>
-                            ) : (
-                              <>
-                                <UserCheck className="h-3.5 w-3.5" />
-                                Reativar
-                              </>
-                            )}
+                            <Trash2 className="h-3.5 w-3.5" />
+                            Remover
                           </button>
                         </>
                       )}
@@ -284,6 +265,76 @@ export function AdminPanelView({
                 </div>
               )
             })}
+          </div>
+        </div>
+      )}
+
+      {/* Modal de confirmação de remoção definitiva */}
+      {confirmDeletePlayer && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+          <div className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-slate-800 bg-slate-900 p-6 shadow-2xl">
+            <div className="mb-4 flex items-center justify-between">
+              <div className="flex items-center gap-2 text-rose-400">
+                <AlertTriangle className="h-5 w-5" />
+                <h3 className="text-lg font-bold text-white">
+                  Remover Jogador
+                </h3>
+              </div>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setConfirmDeletePlayer(null)}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white transition"
+                aria-label="Fechar"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="mb-4 flex items-center gap-3 rounded-xl border border-slate-800 bg-slate-950 p-3">
+              <Avatar
+                name={confirmDeletePlayer.nickname}
+                url={confirmDeletePlayer.avatar_url}
+                size="md"
+              />
+              <div className="min-w-0">
+                <p className="truncate text-sm font-bold text-white">
+                  {confirmDeletePlayer.nickname}
+                </p>
+                <p className="truncate text-xs text-slate-400">
+                  {confirmDeletePlayer.full_name}
+                </p>
+              </div>
+            </div>
+
+            <p className="mb-6 text-sm text-slate-300">
+              Tem certeza que deseja remover{' '}
+              <strong className="text-white">
+                {confirmDeletePlayer.nickname}
+              </strong>
+              ? O cadastro, pontos, foto de avatar e histórico dele serão
+              apagados permanentemente.
+            </p>
+
+            <div className="flex items-center justify-end gap-2.5">
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setConfirmDeletePlayer(null)}
+                className="rounded-xl border border-slate-700 bg-slate-950 px-4 py-2 text-sm font-semibold text-slate-300 hover:text-white transition"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => void handleConfirmDelete()}
+                className="inline-flex items-center gap-2 rounded-xl bg-rose-500 px-4 py-2 text-sm font-bold text-white hover:bg-rose-400 disabled:opacity-60 transition"
+              >
+                {deleting && <Loader2 className="h-4 w-4 animate-spin" />}
+                Sim, remover
+              </button>
+            </div>
           </div>
         </div>
       )}

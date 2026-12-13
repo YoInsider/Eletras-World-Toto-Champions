@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Calendar,
   Crown,
@@ -52,6 +52,36 @@ interface ToastState {
   type: 'success' | 'error'
 }
 
+function applyOptimisticPoints<
+  T extends {
+    player_id: string
+    points: number
+    nickname: string
+    position: number
+  },
+>(rows: T[], playerId: string, delta: 1 | -1): T[] {
+  const updated = rows.map((row) =>
+    row.player_id === playerId
+      ? { ...row, points: Math.max(row.points + delta, 0) }
+      : row,
+  )
+
+  updated.sort(
+    (a, b) =>
+      b.points - a.points || a.nickname.localeCompare(b.nickname, 'pt-BR'),
+  )
+
+  let currentRank = 0
+  let prevPoints: number | null = null
+  return updated.map((row) => {
+    if (prevPoints === null || row.points < prevPoints) {
+      currentRank += 1
+      prevPoints = row.points
+    }
+    return { ...row, position: currentRank }
+  })
+}
+
 async function fetchDashboardSnapshot(includeAdmin: boolean) {
   const [weekly, monthly, elo, rankTiers, champs, players] = await Promise.all([
     fetchWeeklyRanking(),
@@ -78,10 +108,9 @@ export default function App() {
   const [loadingData, setLoadingData] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
-  const [busyAction, setBusyAction] = useState<{
-    playerId: string
-    type: 'add' | 'remove'
-  } | null>(null)
+
+  const playerQueuesRef = useRef<Map<string, Promise<void>>>(new Map())
+  const inFlightPointsRef = useRef(0)
 
   const [authModalOpen, setAuthModalOpen] = useState(false)
   const [profileModalOpen, setProfileModalOpen] = useState(false)
@@ -174,40 +203,86 @@ export default function App() {
   const currentChampion =
     champions.find((c) => c.week_key === weekKey) ?? null
 
-  const handleAddPoint = async (player: WeeklyRankingRow) => {
-    setBusyAction({ playerId: player.player_id, type: 'add' })
+  const syncPointRankings = useCallback(async () => {
     try {
-      await addPointToPlayer(player.player_id)
-      await loadAllData({ silent: true })
-      notify(`+1 ponto para ${player.nickname}!`)
-    } catch (err) {
-      notify(
-        err instanceof Error ? err.message : 'Erro ao adicionar ponto.',
-        'error',
-      )
-    } finally {
-      setBusyAction(null)
+      const [weekly, monthly] = await Promise.all([
+        fetchWeeklyRanking(),
+        fetchMonthlyRanking(),
+      ])
+      if (inFlightPointsRef.current === 0) {
+        setWeeklyRows(weekly)
+        setMonthlyRows(monthly)
+      }
+    } catch {
+      // Mantém estado atual; erros de escrita são tratados na própria mutação
     }
+  }, [])
+
+  const enqueuePointMutation = useCallback(
+    (player: WeeklyRankingRow, delta: 1 | -1) => {
+      const playerId = player.player_id
+
+      // 1. Atualização otimista instantânea (0ms) no Semanal e Mensal
+      setWeeklyRows((prev) => applyOptimisticPoints(prev, playerId, delta))
+      setMonthlyRows((prev) => applyOptimisticPoints(prev, playerId, delta))
+
+      inFlightPointsRef.current += 1
+      const previousTask =
+        playerQueuesRef.current.get(playerId) ?? Promise.resolve()
+
+      const nextTask = previousTask
+        .catch(() => undefined)
+        .then(async () => {
+          try {
+            if (delta === 1) {
+              await addPointToPlayer(playerId)
+            } else {
+              const removed = await removeLastWeeklyPoint(playerId, weekKey)
+              if (!removed) {
+                throw new Error(
+                  `${player.nickname} não possui pontos nesta semana.`,
+                )
+              }
+            }
+          } catch (err) {
+            notify(
+              err instanceof Error
+                ? err.message
+                : delta === 1
+                  ? 'Erro ao adicionar ponto.'
+                  : 'Erro ao remover ponto.',
+              'error',
+            )
+            // Rollback trazendo os dados reais do banco
+            const [weekly, monthly] = await Promise.all([
+              fetchWeeklyRanking(),
+              fetchMonthlyRanking(),
+            ])
+            setWeeklyRows(weekly)
+            setMonthlyRows(monthly)
+          } finally {
+            inFlightPointsRef.current = Math.max(
+              inFlightPointsRef.current - 1,
+              0,
+            )
+            if (inFlightPointsRef.current === 0) {
+              void syncPointRankings()
+            }
+          }
+        })
+
+      playerQueuesRef.current.set(playerId, nextTask)
+    },
+    [notify, syncPointRankings, weekKey],
+  )
+
+  const handleAddPoint = (player: WeeklyRankingRow) => {
+    enqueuePointMutation(player, 1)
   }
 
-  const handleRemovePoint = async (player: WeeklyRankingRow) => {
-    setBusyAction({ playerId: player.player_id, type: 'remove' })
-    try {
-      const removed = await removeLastWeeklyPoint(player.player_id, weekKey)
-      if (removed) {
-        await loadAllData({ silent: true })
-        notify(`-1 ponto removido de ${player.nickname}.`)
-      } else {
-        notify(`${player.nickname} não possui pontos nesta semana.`, 'error')
-      }
-    } catch (err) {
-      notify(
-        err instanceof Error ? err.message : 'Erro ao remover ponto.',
-        'error',
-      )
-    } finally {
-      setBusyAction(null)
-    }
+  const handleRemovePoint = (player: WeeklyRankingRow) => {
+    if (player.points <= 0) return
+    enqueuePointMutation(player, -1)
   }
 
   const handleDeleteChampion = async (targetWeekKey: string) => {
@@ -227,7 +302,7 @@ export default function App() {
     { key: 'weekly', label: 'Semanal', icon: Trophy },
     { key: 'monthly', label: 'Mensal', icon: Calendar },
     { key: 'elo', label: 'Elos', icon: Flame },
-    { key: 'hall', label: 'Hall da Fama', icon: Crown },
+    { key: 'hall', label: 'Vencedores', icon: Crown },
     ...(isAdmin
       ? [{ key: 'admin' as const, label: 'Admin', icon: Shield }]
       : []),
@@ -310,10 +385,12 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setAuthModalOpen(true)}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-3.5 py-2 text-xs font-bold text-slate-950 hover:bg-emerald-400 transition sm:text-sm"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-3 py-2 text-xs font-bold text-slate-950 hover:bg-emerald-400 transition sm:px-3.5 sm:text-sm"
               >
                 <LogIn className="h-4 w-4" />
-                <span>Entrar / Cadastrar</span>
+                <span>
+                  Entrar<span className="hidden sm:inline"> / Cadastrar</span>
+                </span>
               </button>
             )}
           </div>
@@ -361,13 +438,13 @@ export default function App() {
             <p className="text-sm font-medium">Carregando rankings...</p>
           </div>
         ) : (
-          <>
+          <div key={currentTab} className="tab-panel-enter">
             {currentTab === 'weekly' && (
               <WeeklyRankingView
                 rows={weeklyRows}
+                weekKey={weekKey}
                 currentChampion={currentChampion}
                 isAdmin={isAdmin}
-                busyAction={busyAction}
                 onAddPoint={handleAddPoint}
                 onRemovePoint={handleRemovePoint}
                 onOpenChampionModal={(candidates, isTiebreaker) =>
@@ -399,7 +476,7 @@ export default function App() {
                 onNotify={notify}
               />
             )}
-          </>
+          </div>
         )}
       </main>
 
@@ -434,16 +511,16 @@ export default function App() {
           onClose={() => setChampionModal(null)}
           onSaved={() => {
             void loadAllData({ silent: true })
-            notify('Campeão da semana registrado no Hall da Fama!')
+            notify('Campeão da semana registrado em Vencedores!')
           }}
         />
       )}
 
       {/* Toast */}
       {toast && (
-        <div className="fixed bottom-5 right-5 z-50 max-w-sm">
+        <div className="fixed bottom-4 left-4 right-4 z-50 sm:bottom-5 sm:left-auto sm:right-5 sm:max-w-sm">
           <div
-            className={`rounded-xl border px-4 py-3 text-sm font-semibold shadow-2xl backdrop-blur ${
+            className={`rounded-xl border px-4 py-3 text-center text-sm font-semibold shadow-2xl backdrop-blur sm:text-left ${
               toast.type === 'error'
                 ? 'border-rose-500/40 bg-rose-950/90 text-rose-200'
                 : 'border-emerald-500/40 bg-emerald-950/90 text-emerald-200'

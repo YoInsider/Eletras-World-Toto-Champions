@@ -79,7 +79,7 @@ export function EloRankingView({ rows, tiers }: EloRankingViewProps) {
             </div>
             <div className="inline-flex items-center gap-1.5 rounded-full bg-slate-800 px-3 py-1 text-xs font-medium text-slate-300">
               <CalendarClock className="h-3.5 w-3.5 text-purple-300" />
-              Reset p/ Ferro em {season.nextReset}
+              Reset de ranks em {season.nextReset}
             </div>
           </div>
           <h2 className="mt-2 text-xl font-bold text-white sm:text-2xl">
@@ -108,6 +108,7 @@ export function EloRankingView({ rows, tiers }: EloRankingViewProps) {
       {/* Legenda de todas as patentes (com abertura suave + efeito cascata por elo) */}
       {tiers.length > 0 && (
         <div
+          data-no-tab-anim
           className={`grid transition-[grid-template-rows,opacity,transform] duration-300 ease-out ${
             showLegend
               ? 'grid-rows-[1fr] opacity-100 translate-y-0'

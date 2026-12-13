@@ -32,6 +32,13 @@ export function formatWeekRange(weekKey: string): string {
   return `Seg ${monStr} – Sex ${friStr}`
 }
 
+export function formatWeeklyResetDate(weekKey: string): string {
+  const monday = parseIsoDate(weekKey)
+  const friday = new Date(monday)
+  friday.setDate(monday.getDate() + 4)
+  return `${pad2(friday.getDate())}/${pad2(friday.getMonth() + 1)}/${friday.getFullYear()}`
+}
+
 export function formatMonthLabel(monthKey: string): string {
   const date = parseIsoDate(monthKey)
   return `${MONTH_NAMES[date.getMonth()]} de ${date.getFullYear()}`

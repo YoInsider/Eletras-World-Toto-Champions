@@ -1,20 +1,21 @@
 import {
   CalendarClock,
+  Clock,
   Crown,
-  Loader2,
   Minus,
   Plus,
   Swords,
   Trophy,
 } from 'lucide-react'
 import type { WeeklyChampion, WeeklyRankingRow } from '../types/database'
+import { formatWeeklyResetDate } from '../utils/dates'
 import { Avatar } from './Avatar'
 
 interface WeeklyRankingViewProps {
   rows: WeeklyRankingRow[]
+  weekKey: string
   currentChampion: WeeklyChampion | null
   isAdmin: boolean
-  busyAction: { playerId: string; type: 'add' | 'remove' } | null
   onAddPoint: (player: WeeklyRankingRow) => void
   onRemovePoint: (player: WeeklyRankingRow) => void
   onOpenChampionModal: (candidates: WeeklyRankingRow[], isTiebreaker: boolean) => void
@@ -22,9 +23,9 @@ interface WeeklyRankingViewProps {
 
 export function WeeklyRankingView({
   rows,
+  weekKey,
   currentChampion,
   isAdmin,
-  busyAction,
   onAddPoint,
   onRemovePoint,
   onOpenChampionModal,
@@ -39,9 +40,15 @@ export function WeeklyRankingView({
       {/* Banner da Semana */}
       <div className="flex flex-col gap-3 rounded-2xl border border-slate-800 bg-gradient-to-br from-slate-900 via-slate-900 to-emerald-950/30 p-5 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-300">
-            <CalendarClock className="h-3.5 w-3.5" />
-            Reseta toda sexta às 23:59
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-300">
+              <CalendarClock className="h-3.5 w-3.5" />
+              Reseta toda sexta às 23:59
+            </div>
+            <div className="inline-flex items-center gap-1.5 rounded-full bg-slate-800 px-3 py-1 text-xs font-medium text-slate-300">
+              <Clock className="h-3.5 w-3.5 text-emerald-300" />
+              Próximo reset - {formatWeeklyResetDate(weekKey)}
+            </div>
           </div>
           <h2 className="mt-2 text-xl font-bold text-white sm:text-2xl">
             Campeonato da Semana
@@ -219,9 +226,6 @@ export function WeeklyRankingView({
 
             <div className="divide-y divide-slate-800/80">
               {rows.map((player) => {
-                const isBusy = busyAction?.playerId === player.player_id
-                const isAdding = isBusy && busyAction?.type === 'add'
-                const isRemoving = isBusy && busyAction?.type === 'remove'
                 const isLeader = player.points > 0 && player.points === maxPoints
 
                 return (
@@ -278,32 +282,21 @@ export function WeeklyRankingView({
                         <div className="flex items-center gap-1.5">
                           <button
                             type="button"
-                            disabled={isBusy || player.points === 0}
+                            disabled={player.points === 0}
                             onClick={() => onRemovePoint(player)}
                             title="Remover 1 ponto (corrigir erro)"
-                            className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-700 bg-slate-950 text-slate-300 hover:border-rose-500/60 hover:text-rose-300 disabled:opacity-45 transition"
+                            className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-700 bg-slate-950 text-slate-300 hover:border-rose-500/60 hover:text-rose-300 active:scale-90 disabled:opacity-35 transition"
                           >
-                            {isRemoving ? (
-                              <Loader2 className="h-4 w-4 animate-spin text-rose-400" />
-                            ) : (
-                              <Minus className="h-4 w-4" />
-                            )}
+                            <Minus className="h-4 w-4" />
                           </button>
 
                           <button
                             type="button"
-                            disabled={isBusy}
                             onClick={() => onAddPoint(player)}
                             title="Adicionar +1 ponto"
-                            className="flex h-9 min-w-[3.25rem] items-center justify-center gap-1 rounded-xl bg-emerald-500 px-3 text-sm font-extrabold text-slate-950 hover:bg-emerald-400 active:scale-95 disabled:opacity-60 transition"
+                            className="flex h-9 min-w-[3.25rem] items-center justify-center gap-1 rounded-xl bg-emerald-500 px-3 text-sm font-extrabold text-slate-950 hover:bg-emerald-400 active:scale-90 transition"
                           >
-                            {isAdding ? (
-                              <Loader2 className="h-4 w-4 animate-spin" />
-                            ) : (
-                              <>
-                                <Plus className="h-4 w-4 stroke-[3]" />1
-                              </>
-                            )}
+                            <Plus className="h-4 w-4 stroke-[3]" />1
                           </button>
                         </div>
                       )}

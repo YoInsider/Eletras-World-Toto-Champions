@@ -55,7 +55,7 @@ export function HallOfFameView({
           Galeria de Campeões
         </div>
         <h2 className="mt-2 text-xl font-bold text-white sm:text-2xl">
-          Hall da Fama
+          Vencedores
         </h2>
         <p className="text-sm text-slate-400">
           Histórico de quem já levou o brinde da semana (incluindo vitórias épicas no X1).
